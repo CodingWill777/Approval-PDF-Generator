@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dropbox Batch Approval PDF Generator</title>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #0061ff;
+      --accent-hover: #0050d4;
+      --success: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 32px 20px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.65rem;
+    }
+    .subtitle {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: flex-end;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      min-width: 220px;
+    }
+    label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    input[type="text"], select {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      outline: none;
+    }
+    input[type="text"]:focus, select:focus {
+      border-color: var(--accent);
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+      white-space: nowrap;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary {
+      background: #334155;
+    }
+    button.secondary:hover:not(:disabled) { background: #475569; }
+    button.success {
+      background: #16a34a;
+    }
+    button.success:hover:not(:disabled) { background: #15803d; }
+    button.small {
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
+    .badge {
+      font-size: 0.76rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 600;
+      background: #334155;
+      color: var(--muted);
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.15); color: var(--success); }
+    .badge.warn { background: rgba(245, 158, 11, 0.15); color: var(--warn); }
+    .banner {
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .banner.error {
+      display: block;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+    .banner.info {
+      display: block;
+      background: rgba(0, 97, 255, 0.14);
+      border: 1px solid rgba(0, 97, 255, 0.4);
+      color: #bfdbfe;
+    }
+    .actions-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .link-cell {
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .link-cell a {
+      color: #60a5fa;
+      text-decoration: none;
+    }
+    .link-cell a:hover { text-decoration: underline; }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 28px 10px;
+      font-size: 0.92rem;
+    }
+    .status-log {
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    code {
+      background: #0b1220;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.84em;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Dropbox Batch Approval PDF Generator</h1>
+    <p class="subtitle">Select multiple videos from Dropbox to generate matching PDFs containing the clickable link and PDF comment annotation.</p>
+
+    <div id="protocolWarning" class="banner error">
+      <strong>Local file detected (<code>file://</code>):</strong> Dropbox Chooser requires an <code>https://</code> host (like GitHub Pages or Netlify) or <code>http://localhost</code> registered in your Dropbox App Console.
+    </div>
+
+    <div class="card">
+      <h2>
+        1. Settings
+        <span id="sdkStatus" class="badge warn">Not connected</span>
+      </h2>
+      <div class="row">
+        <div class="field">
+          <label for="appKeyInput">Dropbox App Key</label>
+          <input type="text" id="appKeyInput" placeholder="Paste your Dropbox App Key" />
+        </div>
+        <div class="field">
+          <label for="authorInput">PDF Comment Author (optional)</label>
+          <input type="text" id="authorInput" placeholder="e.g. Video Approval" />
+        </div>
+        <div class="field" style="max-width: 180px;">
+          <label for="filterSelect">File Filter</label>
+          <select id="filterSelect">
+            <option value="mp4">.mp4 only</option>
+            <option value="video">All video files</option>
+            <option value="all">All files</option>
+          </select>
+        </div>
+        <button id="saveKeyBtn" class="secondary">Save & Connect</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        2. Pick Videos & Export PDFs
+        <span id="countBadge" class="badge">0 files queued</span>
+      </h2>
+
+      <div class="actions-bar">
+        <button id="chooseBtn" disabled>Select Videos from Dropbox</button>
+        <button id="saveFolderBtn" class="success" disabled>Save PDFs Directly to Folder</button>
+        <button id="downloadZipBtn" class="secondary" disabled>Download All as .ZIP</button>
+        <button id="clearBtn" class="secondary" disabled>Clear List</button>
+      </div>
+
+      <div id="statusMsg" class="status-log"></div>
+
+      <div id="tableWrap">
+        <div class="empty">Connect your Dropbox App Key above, then click <strong>Select Videos from Dropbox</strong>.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Optional: Hardcode your App Key here once hosted so you never have to re-enter it.
+    const DEFAULT_APP_KEY = "";
+
+    const appKeyInput = document.getElementById("appKeyInput");
+    const authorInput = document.getElementById("authorInput");
+    const filterSelect = document.getElementById("filterSelect");
+    const saveKeyBtn = document.getElementById("saveKeyBtn");
+    const sdkStatus = document.getElementById("sdkStatus");
+    const chooseBtn = document.getElementById("chooseBtn");
+    const saveFolderBtn = document.getElementById("saveFolderBtn");
+    const downloadZipBtn = document.getElementById("downloadZipBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const countBadge = document.getElementById("countBadge");
+    const tableWrap = document.getElementById("tableWrap");
+    const statusMsg = document.getElementById("statusMsg");
+
+    let selectedFiles = []; // { id, videoName, pdfName, link }
+    let loadedAppKey = null;
+
+    if (window.location.protocol === "file:") {
+      document.getElementById("protocolWarning").style.display = "block";
+    }
+
+    if (!("showDirectoryPicker" in window)) {
+      saveFolderBtn.title = "Direct folder saving requires Chrome or Edge over HTTPS/localhost. Use Download as .ZIP instead.";
+    }
+
+    // Restore saved settings
+    const savedKey = localStorage.getItem("dbx_app_key") || DEFAULT_APP_KEY;
+    const savedAuthor = localStorage.getItem("dbx_pdf_author") || "Dropbox Link";
+    const savedFilter = localStorage.getItem("dbx_file_filter") || "mp4";
+
+    appKeyInput.value = savedKey;
+    authorInput.value = savedAuthor;
+    filterSelect.value = savedFilter;
+
+    authorInput.addEventListener("change", () => {
+      localStorage.setItem("dbx_pdf_author", authorInput.value.trim());
+    });
+    filterSelect.addEventListener("change", () => {
+      localStorage.setItem("dbx_file_filter", filterSelect.value);
+    });
+
+    function loadDropboxSdk(appKey) {
+      if (!appKey) return;
+      sdkStatus.textContent = "Loading Dropbox SDK...";
+      sdkStatus.className = "badge warn";
+
+      const script = document.createElement("script");
+      script.type = "text/javascript";
+      script.src = "https://www.dropbox.com/static/api/2/dropins.js";
+      script.id = "dropboxjs";
+      script.setAttribute("data-app-key", appKey);
+
+      script.onload = () => {
+        if (window.Dropbox && typeof window.Dropbox.choose === "function") {
+          loadedAppKey = appKey;
+          sdkStatus.textContent = "Connected";
+          sdkStatus.className = "badge ok";
+          chooseBtn.disabled = false;
+        } else {
+          sdkStatus.textContent = "SDK failed to initialize";
+          sdkStatus.className = "badge warn";
+        }
+      };
+
+      script.onerror = () => {
+        sdkStatus.textContent = "Failed to load dropins.js";
+        sdkStatus.className = "badge warn";
+      };
+
+      document.head.appendChild(script);
+    }
+
+    if (savedKey) {
+      loadDropboxSdk(savedKey);
+    }
+
+    saveKeyBtn.addEventListener("click", () => {
+      const key = appKeyInput.value.trim();
+      if (!key) {
+        alert("Please enter your Dropbox App Key.");
+        return;
+      }
+      localStorage.setItem("dbx_app_key", key);
+      localStorage.setItem("dbx_pdf_author", authorInput.value.trim());
+      localStorage.setItem("dbx_file_filter", filterSelect.value);
+
+      // Reload cleanly if switching keys so Dropbox SDK re-initializes with the new key
+      if (loadedAppKey && loadedAppKey !== key) {
+        window.location.reload();
+        return;
+      }
+      if (!loadedAppKey) {
+        loadDropboxSdk(key);
+      } else {
+        setStatus("Settings saved.");
+      }
+    });
+
+    chooseBtn.addEventListener("click", () => {
+      const filterMode = filterSelect.value;
+      const options = {
+        success: (files) => {
+          const existingIds = new Set(selectedFiles.map((f) => f.id));
+          let added = 0;
+
+          for (const f of files) {
+            if (existingIds.has(f.id)) continue;
+            selectedFiles.push({
+              id: f.id,
+              videoName: f.name,
+              pdfName: toPdfFilename(f.name),
+              link: f.link,
+            });
+            existingIds.add(f.id);
+            added++;
+          }
+
+          renderTable();
+          setStatus(`Added ${added} file(s). Total queued: ${selectedFiles.length}.`);
+        },
+        cancel: () => {},
+        linkType: "preview",
+        multiselect: true,
+        folderselect: false,
+      };
+
+      if (filterMode === "mp4") {
+        options.extensions = [".mp4"];
+      } else if (filterMode === "video") {
+        options.extensions = ["video"];
+      }
+
+      window.Dropbox.choose(options);
+    });
+
+    clearBtn.addEventListener("click", () => {
+      selectedFiles = [];
+      renderTable();
+      setStatus("List cleared.");
+    });
+
+    function toPdfFilename(filename) {
+      const lastDot = filename.lastIndexOf(".");
+      const base = lastDot > 0 ? filename.slice(0, lastDot) : filename;
+      return `${base}.pdf`;
+    }
+
+    // Standard Helvetica only supports WinAnsi characters
+    function toSafeWinAnsi(str) {
+      return str.replace(/[^\x20-\x7E\xA0-\xFF]/g, "_");
+    }
+
+    // Escape literal PDF string characters per PDF 1.7 spec
+    function escapePdfLiteral(str) {
+      return str
+        .replace(/\\/g, "\\\\")
+        .replace(/\(/g, "\\(")
+        .replace(/\)/g, "\\)");
+    }
+
+    // Wrap long URLs cleanly by character width
+    function wrapText(text, font, fontSize, maxWidth) {
+      const lines = [];
+      let current = "";
+      for (const ch of text) {
+        const test = current + ch;
+        if (font.widthOfTextAtSize(test, fontSize) > maxWidth && current.length > 0) {
+          lines.push(current);
+          current = ch;
+        } else {
+          current = test;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    async function buildApprovalPdf(item) {
+      const { PDFDocument, PDFName, PDFString, StandardFonts, rgb } = PDFLib;
+      const pdfDoc = await PDFDocument.create();
+      const author = authorInput.value.trim() || "Dropbox Link";
+
+      // PDF Document Properties metadata
+      pdfDoc.setTitle(item.pdfName.replace(/\.pdf$/i, ""));
+      pdfDoc.setSubject(item.link);
+      pdfDoc.setKeywords([item.link]);
+      pdfDoc.setAuthor(author);
+
+      const page = pdfDoc.addPage([612, 792]); // US Letter
+      const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+      const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+      const marginX = 50;
+      const maxWidth = 612 - marginX * 2;
+      let cursorY = 730;
+
+      // Heading: Video filename
+      page.drawText("Video File:", {
+        x: marginX,
+        y: cursorY,
+        size: 11,
+        font: fontBold,
+        color: rgb(0.25, 0.25, 0.25),
+      });
+      cursorY -= 18;
+
+      const safeTitleLines = wrapText(toSafeWinAnsi(item.videoName), fontRegular, 13, maxWidth);
+      for (const line of safeTitleLines) {
+        page.drawText(line, {
+          x: marginX,
+          y: cursorY,
+          size: 13,
+          font: fontRegular,
+          color: rgb(0.05, 0.05, 0.05),
+        });
+        cursorY -= 18;
+      }
+
+      cursorY -= 12;
+      page.drawText("Dropbox Link:", {
+        x: marginX,
+        y: cursorY,
+        size: 11,
+        font: fontBold,
+        color: rgb(0.25, 0.25, 0.25),
+      });
+      cursorY -= 18;
+
+      // Body text: Wrapped clickable Dropbox URL
+      const urlFontSize = 10;
+      const urlLineHeight = 14;
+      const urlLines = wrapText(toSafeWinAnsi(item.link), fontRegular, urlFontSize, maxWidth);
+      const linkTopY = cursorY + urlFontSize + 2;
+
+      for (const line of urlLines) {
+        page.drawText(line, {
+          x: marginX,
+          y: cursorY,
+          size: urlFontSize,
+          font: fontRegular,
+          color: rgb(0, 0.32, 0.8),
+        });
+        cursorY -= urlLineHeight;
+      }
+      const linkBottomY = cursorY + urlLineHeight - 4;
+
+      // 1) Clickable URI Link Annotation over the wrapped URL
+      const linkAnnot = pdfDoc.context.obj({
+        Type: "Annot",
+        Subtype: "Link",
+        Rect: [marginX, linkBottomY, marginX + maxWidth, linkTopY],
+        Border: [0, 0, 0],
+        A: {
+          Type: "Action",
+          S: "URI",
+          URI: PDFString.of(escapePdfLiteral(item.link)),
+        },
+      });
+      const linkAnnotRef = pdfDoc.context.register(linkAnnot);
+
+      // 2) Native PDF Comment Annotation (shows in Acrobat / browser Comments sidebar)
+      const noteY = Math.max(100, linkBottomY - 40);
+      const commentAnnot = pdfDoc.context.obj({
+        Type: "Annot",
+        Subtype: "Text",
+        Name: "Comment",
+        Open: false,
+        Rect: [marginX, noteY, marginX + 24, noteY + 24],
+        Contents: PDFString.of(escapePdfLiteral(item.link)),
+        T: PDFString.of(escapePdfLiteral(toSafeWinAnsi(author))),
+        Subj: PDFString.of("Dropbox Link"),
+        C: [1, 0.9, 0.2],
+        F: 4,
+      });
+      const commentAnnotRef = pdfDoc.context.register(commentAnnot);
+
+      page.node.set(
+        PDFName.of("Annots"),
+        pdfDoc.context.obj([linkAnnotRef, commentAnnotRef])
+      );
+
+      return await pdfDoc.save();
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
+    async function downloadSinglePdf(index) {
+      const item = selectedFiles[index];
+      if (!item) return;
+      setStatus(`Generating ${item.pdfName}...`);
+      const bytes = await buildApprovalPdf(item);
+      triggerBlobDownload(new Blob([bytes], { type: "application/pdf" }), item.pdfName);
+      setStatus(`Downloaded ${item.pdfName}.`);
+    }
+
+    function removeFile(index) {
+      selectedFiles.splice(index, 1);
+      renderTable();
+    }
+
+    saveFolderBtn.addEventListener("click", async () => {
+      if (!selectedFiles.length) return;
+      if (!("showDirectoryPicker" in window)) {
+        alert("Direct folder saving isn't supported in this browser. Use 'Download All as .ZIP' instead.");
+        return;
+      }
+
+      try {
+        const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        setBusy(true);
+        let written = 0;
+
+        for (const item of selectedFiles) {
+          setStatus(`Writing (${written + 1}/${selectedFiles.length}): ${item.pdfName}...`);
+          const bytes = await buildApprovalPdf(item);
+          const fileHandle = await dirHandle.getFileHandle(item.pdfName, { create: true });
+          const writable = await fileHandle.createWritable();
+          await writable.write(bytes);
+          await writable.close();
+          written++;
+        }
+
+        setStatus(`Done! Saved ${written} PDF(s) directly to "${dirHandle.name}".`);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          setStatus(`Error saving to folder: ${err.message}`);
+        }
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    downloadZipBtn.addEventListener("click", async () => {
+      if (!selectedFiles.length) return;
+      try {
+        setBusy(true);
+        const zip = new JSZip();
+        let count = 0;
+
+        for (const item of selectedFiles) {
+          setStatus(`Generating (${count + 1}/${selectedFiles.length}): ${item.pdfName}...`);
+          const bytes = await buildApprovalPdf(item);
+          zip.file(item.pdfName, bytes);
+          count++;
+        }
+
+        setStatus("Zipping PDFs...");
+        const zipBlob = await zip.generateAsync({ type: "blob" });
+        const stamp = new Date().toISOString().slice(0, 10);
+        triggerBlobDownload(zipBlob, `Approval_PDFs_${stamp}.zip`);
+        setStatus(`Done! Downloaded ${count} PDF(s) in Approval_PDFs_${stamp}.zip.`);
+      } catch (err) {
+        setStatus(`Error creating ZIP: ${err.message}`);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    function setBusy(busy) {
+      chooseBtn.disabled = busy || !loadedAppKey;
+      saveFolderBtn.disabled = busy || !selectedFiles.length;
+      downloadZipBtn.disabled = busy || !selectedFiles.length;
+      clearBtn.disabled = busy || !selectedFiles.length;
+    }
+
+    function setStatus(msg) {
+      statusMsg.textContent = msg;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function renderTable() {
+      const count = selectedFiles.length;
+      countBadge.textContent = `${count} file${count === 1 ? "" : "s"} queued`;
+      saveFolderBtn.disabled = count === 0;
+      downloadZipBtn.disabled = count === 0;
+      clearBtn.disabled = count === 0;
+
+      if (count === 0) {
+        tableWrap.innerHTML = `<div class="empty">No files selected yet. Click <strong>Select Videos from Dropbox</strong> to pick your batch.</div>`;
+        return;
+      }
+
+      const rows = selectedFiles.map((item, idx) => `
+        <tr>
+          <td>${escapeHtml(item.videoName)}</td>
+          <td><code>${escapeHtml(item.pdfName)}</code></td>
+          <td class="link-cell">
+            <a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.link)}</a>
+          </td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button class="secondary small" onclick="downloadSinglePdf(${idx})">PDF</button>
+            <button class="secondary small" onclick="removeFile(${idx})">&times;</button>
+          </td>
+        </tr>
+      `).join("");
+
+      tableWrap.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Video File</th>
+              <th>Output PDF</th>
+              <th>Dropbox Link</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+  </script>
+</body>
+</html>
