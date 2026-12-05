@@ -126,7 +126,6 @@
       border-radius: 8px;
       font-size: 0.88rem;
       margin-bottom: 16px;
-      display: none;
     }
     .banner.error {
       background: rgba(239, 68, 68, 0.15);
@@ -197,10 +196,6 @@
     <h1>Dropbox Batch Approval PDF Generator</h1>
     <p class="subtitle">Select multiple videos from Dropbox to generate matching PDFs containing the clickable link and PDF comment annotation.</p>
 
-    <div id="protocolWarning" class="banner error">
-      <strong>Local file detected (<code>file://</code>):</strong> Dropbox Chooser requires an <code>https://</code> host (like GitHub Pages or Netlify) or <code>http://localhost</code> registered in your Dropbox App Console.
-    </div>
-
     <div class="card">
       <h2>
         1. Settings
@@ -267,10 +262,6 @@
 
     let selectedFiles = []; // { id, videoName, pdfName, link }
     let loadedAppKey = null;
-
-    if (window.location.protocol === "file:") {
-      document.getElementById("protocolWarning").style.display = "block";
-    }
 
     if (!("showDirectoryPicker" in window)) {
       saveFolderBtn.title = "Direct folder saving requires Chrome or Edge over HTTPS/localhost. Use Download as .ZIP instead.";
